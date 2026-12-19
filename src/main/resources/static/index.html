@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local AI Chat</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #101624; color: #e5eaf5; font: 16px system-ui, sans-serif; }
+main { max-width: 850px; height: 100dvh; margin: auto; display: flex; flex-direction: column; padding: 20px; }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #354157; padding-bottom: 16px; }
+h1 { font-size: 24px; margin: 0; } small { color: #aab8cf; }
+button { border: 0; border-radius: 10px; padding: 12px 18px; background: #87b7ff; color: #101624; font: inherit; cursor: pointer; }
+button:disabled { opacity: .55; cursor: wait; }
+#messages { flex: 1; overflow-y: auto; padding: 18px 0; display: flex; flex-direction: column; gap: 14px; }
+.bubble { max-width: 85%; padding: 12px 16px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.user { align-self: flex-end; background: #244b80; }
+.assistant { align-self: flex-start; background: #222e43; }
+.error { color: #ffb5b5; }
+form { display: flex; gap: 10px; border-top: 1px solid #354157; padding-top: 16px; }
+textarea { flex: 1; min-width: 0; resize: vertical; min-height: 48px; max-height: 160px; padding: 12px; border: 1px solid #45536b; border-radius: 10px; background: #1b2537; color: inherit; font: inherit; }
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Local AI Chat</h1><small>Spring AI · Ollama</small></div><button id="clear" type="button">New chat</button></header>
+<section id="messages" aria-live="polite"><div class="bubble assistant">Hello! How can I help you today?</div></section>
+<form id="form"><textarea id="input" maxlength="8000" placeholder="Type your message…" required></textarea><button id="send">Send</button></form>
+</main>
+<script>
+const messages = document.getElementById('messages');
+const input = document.getElementById('input');
+const send = document.getElementById('send');
+const clear = document.getElementById('clear');
+let history = [];
+function bubble(role, content) {
+  const el = document.createElement('div');
+  el.className = 'bubble ' + role;
+  el.textContent = content;
+  messages.appendChild(el);
+  messages.scrollTop = messages.scrollHeight;
+  return el;
+}
+document.getElementById('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = input.value.trim();
+  if (!message || send.disabled) return;
+  bubble('user', message);
+  input.value = '';
+  send.disabled = clear.disabled = true;
+  const pending = bubble('assistant', 'Thinking…');
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message, history})
+    });
+    if (!response.ok) throw new Error('Unable to get a reply. Check that Ollama is running and the model is installed.');
+    const data = await response.json();
+    pending.textContent = data.reply;
+    history.push({role: 'user', content: message}, {role: 'assistant', content: data.reply.slice(0, 16000)});
+    history = history.slice(-20);
+  } catch (error) {
+    pending.classList.add('error');
+    pending.textContent = error.message;
+  } finally {
+    send.disabled = clear.disabled = false;
+    input.focus();
+    messages.scrollTop = messages.scrollHeight;
+  }
+});
+input.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    document.getElementById('form').requestSubmit();
+  }
+});
+clear.addEventListener('click', () => {
+  history = [];
+  messages.replaceChildren();
+  bubble('assistant', 'Hello! How can I help you today?');
+  input.focus();
+});
+</script>
+</body>
+</html>
+
